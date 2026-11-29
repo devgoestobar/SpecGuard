@@ -29,6 +29,7 @@ jobs:
         with:
           old: fixtures/wasm/vault_v1.wasm
           new: fixtures/wasm/${{ matrix.new }}.wasm
+          comment: "false"
       - name: Check outcome
         env:
           OUTCOME: ${{ steps.specguard.outcome }}

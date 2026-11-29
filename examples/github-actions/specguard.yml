@@ -12,6 +12,9 @@ on:
 jobs:
   specguard:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write   # for the report comment
     steps:
       - uses: actions/checkout@v5
 
@@ -22,7 +25,7 @@ jobs:
           rustup target add wasm32v1-none
           stellar contract build
 
-      - uses: devgoestobar/SpecGuard@main
+      - uses: devgoestobar/SpecGuard@v1
         with:
           old: ${{ vars.CONTRACT_ID }}
           new: target/wasm32v1-none/release/my_contract.wasm

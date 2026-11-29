@@ -1,4 +1,4 @@
-name: SpecGuard
+name: SpecGuard for Soroban
 description: Fail the build when a Soroban contract upgrade breaks its public interface.
 branding:
   icon: shield
@@ -20,6 +20,18 @@ inputs:
   rpc-url:
     description: RPC endpoint, overrides network. Needed for mainnet.
     default: ""
+  config:
+    description: Allow list of intentional changes. Defaults to specguard.json when it exists.
+    default: ""
+  comment:
+    description: Post the report as a pull request comment, updated on each push. Needs `pull-requests write`.
+    default: "true"
+  comment-key:
+    description: Tells comments apart when one workflow checks several contracts.
+    default: specguard
+  github-token:
+    description: Token used to comment.
+    default: ${{ github.token }}
 
 outputs:
   verdict:
@@ -55,12 +67,17 @@ runs:
         FAIL_ON: ${{ inputs.fail-on }}
         NETWORK: ${{ inputs.network }}
         RPC_URL: ${{ inputs.rpc-url }}
+        CONFIG: ${{ inputs.config }}
+        COMMENT: ${{ inputs.comment }}
+        COMMENT_KEY: ${{ inputs.comment-key }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         cli="$GITHUB_ACTION_PATH/src/cli.ts"
         report="$RUNNER_TEMP/specguard-report.json"
         args=(diff "$OLD" "$NEW" --fail-on "$FAIL_ON" --out "$report")
         [ -n "$NETWORK" ] && args+=(--network "$NETWORK")
         [ -n "$RPC_URL" ] && args+=(--rpc-url "$RPC_URL")
+        [ -n "$CONFIG" ] && args+=(--config "$CONFIG")
 
         set +e
         node "$cli" "${args[@]}"
@@ -68,7 +85,11 @@ runs:
         set -e
 
         if [ -f "$report" ]; then
-          node "$cli" render "$report" --format markdown >> "$GITHUB_STEP_SUMMARY"
+          node "$cli" render "$report" --format markdown > "$RUNNER_TEMP/specguard-report.md"
+          cat "$RUNNER_TEMP/specguard-report.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$COMMENT" = "true" ]; then
+            node "$GITHUB_ACTION_PATH/action/comment.mjs" "$RUNNER_TEMP/specguard-report.md" "$COMMENT_KEY" || true
+          fi
           node -e '
             const r = require(process.argv[1]);
             console.log(`verdict=${r.verdict}\nbreaking=${r.summary.breaking}\nrisky=${r.summary.risky}`);

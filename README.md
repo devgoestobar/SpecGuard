@@ -72,7 +72,7 @@ result: breaking
 ## GitHub Actions
 
 ```yaml
-- uses: devgoestobar/SpecGuard@main
+- uses: devgoestobar/SpecGuard@v1
   with:
     old: ${{ vars.CONTRACT_ID }}        # deployed contract
     new: target/wasm32v1-none/release/my_contract.wasm
@@ -80,7 +80,9 @@ result: breaking
 ```
 
 The step fails when the new build breaks the interface (`fail-on: risky` to be
-stricter) and writes the report to the job summary. Outputs: `verdict`,
+stricter), writes the report to the job summary, and on pull requests posts it
+as a comment that is updated on every push (give the job
+`pull-requests: write`, or set `comment: false`). Outputs: `verdict`,
 `breaking`, `risky`, `report` (path to the JSON report). A complete workflow
 that builds the contract first is in
 [examples/github-actions/specguard.yml](examples/github-actions/specguard.yml).
