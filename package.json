@@ -1,35 +1,47 @@
 {
-  "name": "specguard",
-  "version": "0.0.0",
-  "description": "Interface compatibility checker for Soroban contracts",
+  "name": "stellar-specguard",
+  "version": "1.0.0",
+  "description": "Interface compatibility checker for Soroban contracts. Runs as `specguard` or `stellar specguard`.",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "specguard": "dist/cli.js"
+    "specguard": "dist/cli.js",
+    "stellar-specguard": "dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
-    "node": ">=22.18"
+    "node": ">=20"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/**/*.test.ts\"",
-    "specguard": "node src/cli.ts"
+    "specguard": "node src/cli.ts",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/devgoestobar/SpecGuard.git"
+  },
+  "homepage": "https://github.com/devgoestobar/SpecGuard#readme",
+  "bugs": {
+    "url": "https://github.com/devgoestobar/SpecGuard/issues"
   },
   "keywords": [
     "stellar",
     "soroban",
     "smart-contracts",
     "compatibility",
-    "ci"
+    "ci",
+    "stellar-cli-plugin"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.2.1"
   },
