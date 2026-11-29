@@ -12,7 +12,16 @@ deployed contracts) and reports every interface change as **breaking**,
 **risky** or **compatible**. It exits non-zero on breaking changes, so it can
 gate a release in CI.
 
-> Status: in development. Not published to npm yet; run it from a clone.
+## Install
+
+```sh
+npm install -g stellar-specguard
+```
+
+This installs two commands: `specguard`, and `stellar-specguard`, which the
+[Stellar CLI](https://developers.stellar.org/docs/tools/cli/plugins) picks up
+as a plugin, so `stellar specguard diff ...` works next to the commands you
+already use. Node.js 20 or newer.
 
 ## Usage
 

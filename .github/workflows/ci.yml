@@ -18,3 +18,5 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: viewer/engine.js is up to date
+        run: npm run build:web && git diff --exit-code viewer/engine.js
