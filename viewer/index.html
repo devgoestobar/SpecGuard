@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SpecGuard report viewer</title>
+  <title>SpecGuard</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="top">
     <div class="wrap top-row">
-      <a class="brand" href="./">specguard<span class="dim">/viewer</span></a>
+      <a class="brand" href="./">specguard</a>
       <nav>
         <span class="dim">samples:</span>
         <a href="?report=../examples/reports/compatible.json">compatible</a>
@@ -21,8 +21,42 @@
   </header>
 
   <main class="wrap">
+    <section id="compare">
+      <h1>Compare two contract versions</h1>
+      <p class="dim">Each side is a contract id, a Wasm hash, or a <code>.wasm</code> file. Everything runs in this page; files are never uploaded.</p>
+      <form id="compare-form" class="cmp" autocomplete="off">
+        <div class="side">
+          <label for="old-id">old</label>
+          <input id="old-id" name="old" placeholder="C... or Wasm hash" spellcheck="false">
+          <label class="link pick">or .wasm<input id="old-file" type="file" accept=".wasm,application/wasm" hidden></label>
+        </div>
+        <div class="side">
+          <label for="new-id">new</label>
+          <input id="new-id" name="new" placeholder="C... or Wasm hash" spellcheck="false">
+          <label class="link pick">or .wasm<input id="new-file" type="file" accept=".wasm,application/wasm" hidden></label>
+        </div>
+        <div class="side">
+          <label for="network">network</label>
+          <select id="network">
+            <option value="testnet">testnet</option>
+            <option value="futurenet">futurenet</option>
+            <option value="mainnet">mainnet (your RPC)</option>
+          </select>
+          <input id="rpc" placeholder="RPC URL, e.g. https://..." spellcheck="false" hidden>
+        </div>
+        <details class="allow">
+          <summary class="dim">allow list (optional)</summary>
+          <textarea id="allow" rows="5" spellcheck="false" placeholder='{ "allow": [ { "path": "fn last_action", "reason": "replaced by history()" } ] }'></textarea>
+        </details>
+        <div class="actions">
+          <button id="run" type="submit">compare</button>
+          <span id="status" class="dim"></span>
+        </div>
+      </form>
+    </section>
+
     <section id="empty">
-      <h1>Open a report</h1>
+      <h2>Or open a report</h2>
       <p>Drop a <code>report.json</code> anywhere on this page, or
         <label class="link">choose a file<input id="file" type="file" accept=".json,application/json" hidden></label>.
         Nothing is uploaded; the file is read in your browser.</p>
@@ -48,7 +82,12 @@
 
       <div class="toolbar">
         <div class="filters" id="filters"></div>
-        <label class="link">open another<input id="file2" type="file" accept=".json,application/json" hidden></label>
+        <div class="tools">
+          <a class="link" id="share" hidden>copy link</a>
+          <a class="link" id="download">download json</a>
+          <a class="link" href="./">new comparison</a>
+          <label class="link">open another<input id="file2" type="file" accept=".json,application/json" hidden></label>
+        </div>
       </div>
 
       <table class="changes">

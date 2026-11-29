@@ -87,12 +87,18 @@ as a comment that is updated on every push (give the job
 that builds the contract first is in
 [examples/github-actions/specguard.yml](examples/github-actions/specguard.yml).
 
-## Report viewer
+## In the browser
 
-`viewer/` is a static page that renders a JSON report: open
-`viewer/index.html` from a clone, or serve the repository and open
-`viewer/?report=<url-of-report.json>`. Reports are read in the browser and never
-uploaded. Sample reports from the example contracts are in
+[devgoestobar.github.io/SpecGuard/viewer](https://devgoestobar.github.io/SpecGuard/viewer/)
+compares two contract versions with nothing to install: enter two contract
+ids or Wasm hashes (testnet, futurenet, or mainnet through an RPC URL you
+provide) or pick two `.wasm` files. It runs the same engine as the CLI inside
+the page; files are never uploaded. Results can be downloaded as JSON, and a
+comparison of two ids can be shared as a link.
+
+The same page opens saved reports (`?report=<url-of-report.json>`, or drop a
+file on it). The engine bundle in `viewer/engine.js` is built with
+`npm run build:web`. Sample reports from the example contracts are in
 [examples/reports](examples/reports).
 
 ![viewer](docs/evidence/screenshots/viewer-breaking.png)

@@ -1,5 +1,6 @@
-import { createHash } from "node:crypto";
-import { xdr } from "@stellar/stellar-sdk";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
+import * as xdr from "@stellar/stellar-sdk/xdr";
 import type { ContractInterface, CustomType, EventSpec, Fn } from "../model.ts";
 import { ENV_META_SECTION, META_SECTION, SPEC_SECTION, readCustomSection } from "./wasm.ts";
 import { collectRefs, renderType } from "./types.ts";
@@ -99,6 +100,7 @@ export function interfaceFromWasm(wasm: Uint8Array<ArrayBuffer>, source: string)
     }
   }
 
-  const wasmHash = createHash("sha256").update(wasm).digest("hex");
+  // Plain-JS hash so the same code runs in the browser viewer.
+  const wasmHash = bytesToHex(sha256(wasm));
   return { source, wasmHash, functions, types, events, meta, envMeta };
 }

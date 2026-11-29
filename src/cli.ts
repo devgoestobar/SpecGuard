@@ -121,6 +121,13 @@ function output(report: Report, format: "text" | "json" | "markdown", noColor?: 
   return renderText(report, color);
 }
 
+// RPC failures can arrive as plain objects ({ code, message }) rather than Errors.
+function describe(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (err && typeof err === "object" && "message" in err) return String((err as { message: unknown }).message);
+  return typeof err === "object" ? JSON.stringify(err) : String(err);
+}
+
 function usageError(message: string): number {
   process.stderr.write(`error: ${message}\n\n${USAGE}`);
   return 2;
@@ -131,7 +138,7 @@ main(process.argv.slice(2)).then(
     process.exitCode = code;
   },
   (err: unknown) => {
-    process.stderr.write(`error: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.stderr.write(`error: ${describe(err)}\n`);
     process.exitCode = 2;
   },
 );

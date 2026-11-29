@@ -1,5 +1,7 @@
-// Renders a SpecGuard JSON report. No build step and no dependencies: open
-// index.html directly or serve the folder. Reports never leave the browser.
+// Renders a SpecGuard JSON report, and compares two contract versions in the
+// page with the same engine as the CLI (engine.js, loaded on first use).
+// Reports and Wasm files never leave the browser; contract ids are fetched
+// read-only from the chosen RPC.
 
 const SEVERITIES = ["breaking", "risky", "compatible", "info"];
 const $ = (id) => document.getElementById(id);
@@ -33,6 +35,7 @@ function load(report, label) {
   current = report;
   $("error").hidden = true;
   $("empty").hidden = true;
+  $("compare").hidden = true;
   $("report").hidden = false;
   document.title = `${report.verdict} · ${report.new.source} · SpecGuard`;
   render();
@@ -122,7 +125,98 @@ window.addEventListener("drop", (e) => {
   if (file) readFile(file);
 });
 
-const param = new URLSearchParams(location.search).get("report");
+// ------------------------------------------------------------ comparing
+
+const RPC = { testnet: "https://soroban-testnet.stellar.org", futurenet: "https://rpc-futurenet.stellar.org" };
+const files = { old: null, new: null };
+let shareUrl = null;
+
+for (const side of ["old", "new"]) {
+  $(`${side}-file`).addEventListener("change", (e) => {
+    files[side] = e.target.files?.[0] ?? null;
+    if (files[side]) $(`${side}-id`).value = files[side].name;
+  });
+  $(`${side}-id`).addEventListener("input", () => {
+    files[side] = null;
+  });
+}
+
+$("network").addEventListener("change", () => {
+  $("rpc").hidden = $("network").value !== "mainnet";
+});
+
+function sideFor(name, network, rpcUrl) {
+  if (files[name]) return { file: files[name] };
+  const id = $(`${name}-id`).value.trim();
+  if (!id) throw new Error(`${name}: enter a contract id or choose a .wasm file`);
+  return { id, rpcUrl, network };
+}
+
+async function runCompare() {
+  const network = $("network").value;
+  const rpcUrl = network === "mainnet" ? $("rpc").value.trim() : RPC[network];
+  $("error").hidden = true;
+  try {
+    if (!rpcUrl) throw new Error("mainnet needs an RPC URL");
+    const oldSide = sideFor("old", network, rpcUrl);
+    const newSide = sideFor("new", network, rpcUrl);
+    $("run").disabled = true;
+    $("status").textContent = "comparing...";
+    const engine = await import("./engine.js");
+    const report = await engine.compareSides(oldSide, newSide, $("allow").value);
+
+    shareUrl = null;
+    if ("id" in oldSide && "id" in newSide) {
+      const q = new URLSearchParams({ old: oldSide.id, new: newSide.id, network });
+      if (network === "mainnet") q.set("rpc", rpcUrl);
+      shareUrl = `${location.origin}${location.pathname}?${q}`;
+      history.replaceState(null, "", `?${q}`);
+    }
+    $("share").hidden = !shareUrl;
+    load(report, "comparison");
+  } catch (err) {
+    showError(err instanceof Error ? err.message : String(err));
+  } finally {
+    $("run").disabled = false;
+    $("status").textContent = "";
+  }
+}
+
+$("compare-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  runCompare();
+});
+
+$("download").addEventListener("click", () => {
+  if (!current) return;
+  const blob = new Blob([JSON.stringify(current, null, 2) + "\n"], { type: "application/json" });
+  const a = el("a", { href: URL.createObjectURL(blob), download: "specguard-report.json" });
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+$("share").addEventListener("click", async () => {
+  if (!shareUrl) return;
+  try {
+    await navigator.clipboard.writeText(shareUrl);
+    $("share").textContent = "link copied";
+  } catch {
+    prompt("Copy this link", shareUrl);
+  }
+});
+
+const query = new URLSearchParams(location.search);
+if (query.get("old") && query.get("new")) {
+  $("old-id").value = query.get("old");
+  $("new-id").value = query.get("new");
+  const net = query.get("network") ?? "testnet";
+  $("network").value = net in RPC || net === "mainnet" ? net : "testnet";
+  if (query.get("rpc")) $("rpc").value = query.get("rpc");
+  $("rpc").hidden = $("network").value !== "mainnet";
+  runCompare();
+}
+
+const param = query.get("report");
 if (param) {
   fetch(param)
     .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
