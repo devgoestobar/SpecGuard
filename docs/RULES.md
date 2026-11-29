@@ -14,6 +14,25 @@ Every difference becomes a change with one of four severities:
 The overall result is the highest severity found. `--fail-on risky` makes risky
 changes fail the run too.
 
+## Allowed changes
+
+Sometimes a break is intentional. List it in `specguard.json` (picked up from
+the working directory, or passed with `--config`) with the reason:
+
+```json
+{
+  "allow": [
+    { "path": "fn last_action", "reason": "replaced by history() in v2" },
+    { "path": "event Closed", "rule": "event-topics", "reason": "indexers updated before release" }
+  ]
+}
+```
+
+`path` is the change path exactly as a report prints it; `rule` is optional and
+narrows the entry to one rule. Allowed changes stay in the report, marked
+`allowed` with their reason, and no longer count toward the result. An entry
+that matches nothing is reported as a warning, so stale entries get noticed.
+
 ## Why the rules look like this
 
 The rules follow how the Soroban SDK encodes values, which decides what an old
@@ -90,6 +109,34 @@ value back (a return value, a stored struct) cannot decode the new case.
 | `error-code-changed` | Same name, different code | breaking |
 | `error-renamed` | Same code, different name | info |
 
+## Events
+
+Events are how indexers, wallets and frontends follow a contract. A changed
+event never fails a transaction; it silently breaks whoever decodes it. An
+event is published as a list of topics (the fixed prefix symbols, then the
+params marked `#[topic]`, in order) and a data value. Data params are a map
+keyed by field name when the format is `map` (the default), a vector when it is
+`vec`, or one bare value when it is `single-value`.
+
+| Rule | Change | Severity |
+|---|---|---|
+| `event-added` | Event added | compatible |
+| `event-removed` | Event removed; indexers stop receiving it | risky |
+| `event-topics` | Prefix topics changed; topic filters stop matching | breaking |
+| `event-format` | Data format changed (map, vec, single value) | breaking |
+| `event-field-added` | Topic or data field added | breaking |
+| `event-field-removed` | Topic or data field removed | breaking |
+| `event-field-type` | Topic or data field type changed | breaking |
+| `event-field-renamed` | Positional field renamed (topics, `vec`, single value) | risky |
+| `event-doc` | Doc comment changed | info |
+
+In `map` data a renamed field is a different key, so it shows up as one field
+removed and one added, both breaking. Moving a field between topics and data is
+reported the same way.
+
+A type that only an event carries counts as used, so removing it is
+`type-removed`, not `type-removed-unused`.
+
 ## Metadata
 
 | Rule | Change | Severity |
@@ -100,7 +147,6 @@ value back (a return value, a stored struct) cannot decode the new case.
 ## Not checked
 
 - Storage layout, storage keys and data migration
-- Events
 - Behaviour, authorization and business logic
 
 A run with no breaking changes means the callable interface still matches. It

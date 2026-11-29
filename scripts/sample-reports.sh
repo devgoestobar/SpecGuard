@@ -9,4 +9,7 @@ for case in compatible risky breaking; do
     --no-color --out "$out/$case.json" > "$out/$case.txt"
   node src/cli.ts render "$out/$case.json" --format markdown > "$out/$case.md"
 done
+node src/cli.ts diff fixtures/wasm/events_v1.wasm fixtures/wasm/events_v2.wasm \
+  --no-color --out "$out/events.json" > "$out/events.txt"
+node src/cli.ts render "$out/events.json" --format markdown > "$out/events.md"
 ls -1 "$out"

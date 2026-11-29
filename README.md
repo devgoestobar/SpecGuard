@@ -28,9 +28,16 @@ specguard diff old.wasm new.wasm --format json > report.json
 
 # print a saved report as markdown
 specguard render report.json --format markdown
+
+# save the interface to a file you commit, then compare builds against it
+specguard snapshot target/wasm32v1-none/release/app.wasm --out specguard.snapshot.json
+specguard diff specguard.snapshot.json target/wasm32v1-none/release/app.wasm
 ```
 
-Each side can be a `.wasm` file, a contract id or a Wasm hash. Contract ids and
+Intentional breaks can be listed, with a reason, in `specguard.json`; see
+[Allowed changes](docs/RULES.md#allowed-changes).
+
+Each side can be a `.wasm` file, a contract id, a Wasm hash or a snapshot file. Contract ids and
 hashes are fetched read-only over RPC; `--network testnet` and
 `--network futurenet` have defaults, mainnet needs `--rpc-url`.
 
@@ -91,7 +98,7 @@ uploaded. Sample reports from the example contracts are in
 ## What it checks
 
 Functions, arguments, return types, custom types (structs, unions, enums),
-error enums and contract metadata, all read from the `contractspecv0`,
+error enums, contract events and contract metadata, all read from the `contractspecv0`,
 `contractmetav0` and `contractenvmetav0` sections of the Wasm. Each change is
 classified as breaking, risky, compatible or info.
 
@@ -118,7 +125,8 @@ node src/cli.ts diff fixtures/wasm/vault_v1.wasm fixtures/wasm/vault_v2_breaking
 ```
 
 `fixtures/contracts` holds a small vault contract and three upgraded versions
-of it (compatible, risky, breaking). The built Wasm is committed in
+of it (compatible, risky, breaking), plus a pair of contracts whose events
+change between versions. The built Wasm is committed in
 `fixtures/wasm`, so tests do not need Rust. To rebuild it, install the
 `stellar` CLI and run `scripts/build-fixtures.sh`.
 

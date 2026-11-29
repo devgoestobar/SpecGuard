@@ -1,0 +1,24 @@
+old  events_v1.wasm  6a8320e7..af72
+new  events_v2.wasm  eea077c3..1a28
+
+BREAKING  fn pause                function removed
+          - pause(by: Address)
+BREAKING  event Closed            prefix topics changed; topic filters stop matching
+          vault, closed -> vault, shut
+BREAKING  event Deposited.amount  data field removed
+          - i128
+BREAKING  event Deposited.value   data field added
+          + i128
+RISKY     fn deposit(amount)      argument renamed
+          amount -> value
+RISKY     event Paused            event removed; indexers stop receiving it
+          - ["paused"] single_value(by: Address)
+RISKY     event Withdrawn.fee     data field renamed
+          fee -> charge
+OK        fn claim                function added
+          + claim(owner: Address, amount: i128)
+OK        event Claimed           event added
+          + ["claimed", owner: Address] map(amount: i128)
+
+4 breaking, 3 risky, 2 compatible, 0 info
+result: breaking

@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "old": {
+    "source": "events_v1.wasm",
+    "wasmHash": "6a8320e7b2d8408f9ed1a5de06b7670872a763540682b2444bd6598b02bfaf72"
+  },
+  "new": {
+    "source": "events_v2.wasm",
+    "wasmHash": "eea077c3ff2eb6d03ff8d50929195ab9e1fa7ad0870116d01f2ee1db65cf1a28"
+  },
+  "verdict": "breaking",
+  "summary": {
+    "breaking": 4,
+    "risky": 3,
+    "compatible": 2,
+    "info": 0
+  },
+  "changes": [
+    {
+      "severity": "breaking",
+      "rule": "fn-removed",
+      "path": "fn pause",
+      "message": "function removed",
+      "before": "pause(by: Address)"
+    },
+    {
+      "severity": "breaking",
+      "rule": "event-topics",
+      "path": "event Closed",
+      "message": "prefix topics changed; topic filters stop matching",
+      "before": "vault, closed",
+      "after": "vault, shut"
+    },
+    {
+      "severity": "breaking",
+      "rule": "event-field-removed",
+      "path": "event Deposited.amount",
+      "message": "data field removed",
+      "before": "i128"
+    },
+    {
+      "severity": "breaking",
+      "rule": "event-field-added",
+      "path": "event Deposited.value",
+      "message": "data field added",
+      "after": "i128"
+    },
+    {
+      "severity": "risky",
+      "rule": "fn-input-renamed",
+      "path": "fn deposit(amount)",
+      "message": "argument renamed",
+      "before": "amount",
+      "after": "value"
+    },
+    {
+      "severity": "risky",
+      "rule": "event-removed",
+      "path": "event Paused",
+      "message": "event removed; indexers stop receiving it",
+      "before": "[\"paused\"] single_value(by: Address)"
+    },
+    {
+      "severity": "risky",
+      "rule": "event-field-renamed",
+      "path": "event Withdrawn.fee",
+      "message": "data field renamed",
+      "before": "fee",
+      "after": "charge"
+    },
+    {
+      "severity": "compatible",
+      "rule": "fn-added",
+      "path": "fn claim",
+      "message": "function added",
+      "after": "claim(owner: Address, amount: i128)"
+    },
+    {
+      "severity": "compatible",
+      "rule": "event-added",
+      "path": "event Claimed",
+      "message": "event added",
+      "after": "[\"claimed\", owner: Address] map(amount: i128)"
+    }
+  ]
+}
