@@ -47,6 +47,7 @@ function render() {
 
   $("counts").replaceChildren(
     ...SEVERITIES.map((s) => el("span", { class: r.summary[s] ? `sev-${s}` : "dim" }, `${r.summary[s]} ${s}`)),
+    ...(r.allowed ? [el("span", { class: "dim" }, `${r.allowed} allowed`)] : []),
   );
 
   $("old-source").textContent = r.old.source;
@@ -70,7 +71,7 @@ function render() {
     .filter((c) => !hidden.has(c.severity))
     .map((c) =>
       el("tr", {},
-        el("td", {}, el("span", { class: `sev sev-${c.severity}` }, c.severity)),
+        el("td", {}, el("span", { class: c.allowed ? "sev sev-info" : `sev sev-${c.severity}` }, c.allowed ? "allowed" : c.severity)),
         el("td", { class: "where" }, c.path),
         el("td", {}, c.message),
         el("td", { class: "detail" }, ...detail(c)),
@@ -90,6 +91,7 @@ function detail(c) {
     out.push(el("div", {}, `+ ${c.after}`));
   }
   if (c.usedBy?.length) out.push(el("div", {}, `used by ${c.usedBy.join(", ")}`));
+  if (c.allowed) out.push(el("div", {}, `allowed (${c.severity}): ${c.allowed}`));
   return out;
 }
 

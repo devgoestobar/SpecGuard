@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -74,4 +74,37 @@ test("render rejects files that are not reports", () => {
   const file = join(dir, "other.json");
   writeFileSync(file, "{}");
   assert.equal(run("render", file).code, 2);
+});
+
+test("snapshot round trip: a build compared to its own snapshot has no changes", () => {
+  const dir = mkdtempSync(join(tmpdir(), "specguard-"));
+  const snap = join(dir, "snap.json");
+  const w = run("snapshot", wasm("events_v1"), "--out", snap);
+  assert.equal(w.code, 0);
+  assert.match(w.stdout, /4 functions, 0 types, 4 events/);
+  const r = run("diff", snap, wasm("events_v1"), "--format", "json");
+  assert.equal(r.code, 0);
+  assert.equal(JSON.parse(r.stdout).changes.length, 0);
+});
+
+test("allow list from --config turns allowed breaks into a pass", () => {
+  const dir = mkdtempSync(join(tmpdir(), "specguard-"));
+  const config = join(dir, "specguard.json");
+  writeFileSync(config, JSON.stringify({ allow: [
+    { path: "fn deposit(amount)", reason: "x" }, { path: "fn position", reason: "x" }, { path: "fn last_action", reason: "x" },
+    { path: "struct Position.fee", reason: "x" }, { path: "error VaultError::NotFound", reason: "x" },
+  ] }));
+  const r = run("diff", wasm("vault_v1"), wasm("vault_v2_breaking"), "--config", config);
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /5 allowed/);
+});
+
+test("shows the stellar subcommand name when run as stellar-specguard", () => {
+  // The Stellar CLI runs any `stellar-<name>` on PATH as `stellar <name>`.
+  const dir = mkdtempSync(join(tmpdir(), "specguard-"));
+  const link = join(dir, "stellar-specguard");
+  symlinkSync(join(root, "src/cli.ts"), link);
+  const r = spawnSync(process.execPath, [link, "--help"], { cwd: root, encoding: "utf8" });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^Usage: stellar specguard diff/);
 });

@@ -1,18 +1,28 @@
 #!/usr/bin/env node
+import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
+import { basename } from "node:path";
 import { parseArgs } from "node:util";
+import { applyAllowList, parseAllowList } from "./compare/allow.ts";
 import { compare } from "./compare/diff.ts";
-import { interfaceFromWasm } from "./extract/spec.ts";
-import { loadWasm } from "./extract/source.ts";
+import { loadInterface, toSnapshot } from "./extract/source.ts";
 import { renderMarkdown } from "./report/markdown.ts";
 import { renderText } from "./report/text.ts";
 import type { Report } from "./model.ts";
 
-const USAGE = `Usage: specguard diff <old> <new> [options]
-       specguard render <report.json> [--format text|markdown]
+// Installed as `stellar-specguard` too, which the Stellar CLI runs as `stellar specguard`.
+const PROG = basename(process.argv[1] ?? "").startsWith("stellar-specguard") ? "stellar specguard" : "specguard";
 
-Compare the public interface of two Soroban contract versions.
-<old> and <new> can each be a .wasm file, a contract id (C...) or a Wasm hash.
+const USAGE = `Usage: ${PROG} diff <old> <new> [options]
+       ${PROG} snapshot <source> [--out specguard.snapshot.json]
+       ${PROG} render <report.json> [--format text|markdown]
+
+diff compares the public interface of two Soroban contract versions.
+Each side can be a .wasm file, a contract id (C...), a Wasm hash, or a
+snapshot .json written by snapshot.
+
+snapshot saves a contract's interface to a file you can commit, so later
+builds can be compared against it without the network.
 
 render prints a saved JSON report in another format.
 
@@ -24,6 +34,7 @@ Options:
                            Lowest severity that fails the run (default: breaking)
   --network <name>         testnet or futurenet, for contract ids and hashes
   --rpc-url <url>          RPC endpoint, overrides --network (needed for mainnet)
+  --config <file>          Allow list of intentional changes (default: specguard.json if present)
   --no-color               Plain text output
   -h, --help               Show this help
 
@@ -43,6 +54,7 @@ async function main(argv: string[]): Promise<number> {
       "fail-on": { type: "string", default: "breaking" },
       network: { type: "string" },
       "rpc-url": { type: "string" },
+      config: { type: "string" },
       "no-color": { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
@@ -65,13 +77,35 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
 
+  const opts = { network: values.network, rpcUrl: values["rpc-url"] };
+
+  if (command === "snapshot") {
+    if (!oldArg || newArg) return usageError("snapshot takes one source");
+    const out = values.out ?? "specguard.snapshot.json";
+    const iface = await loadInterface(oldArg, opts);
+    await writeFile(out, JSON.stringify(toSnapshot(iface), null, 2) + "\n");
+    process.stdout.write(`wrote ${out}: ${iface.functions.length} functions, ${iface.types.length} types, ${iface.events.length} events\n`);
+    return 0;
+  }
+
   if (command !== "diff") return usageError(`unknown command: ${command}`);
   if (!oldArg || !newArg || rest.length) return usageError("diff takes exactly two arguments");
   if (values["fail-on"] !== "breaking" && values["fail-on"] !== "risky") return usageError(`--fail-on must be breaking or risky`);
 
-  const opts = { network: values.network, rpcUrl: values["rpc-url"] };
-  const [a, b] = await Promise.all([loadWasm(oldArg, opts), loadWasm(newArg, opts)]);
-  const report = compare(interfaceFromWasm(a.wasm, a.label), interfaceFromWasm(b.wasm, b.label));
+  const [a, b] = await Promise.all([loadInterface(oldArg, opts), loadInterface(newArg, opts)]);
+  let report = compare(a, b);
+
+  const configFile = values.config ?? (existsSync("specguard.json") ? "specguard.json" : undefined);
+  if (configFile) {
+    const text = await readFile(configFile, "utf8").catch(() => {
+      throw new Error(`cannot read ${configFile}`);
+    });
+    const result = applyAllowList(report, parseAllowList(JSON.parse(text), configFile));
+    report = result.report;
+    for (const u of result.unused) {
+      process.stderr.write(`warning: ${configFile}: allow entry "${u.path}" did not match any change\n`);
+    }
+  }
 
   if (values.out) await writeFile(values.out, JSON.stringify(report, null, 2) + "\n");
   process.stdout.write(output(report, format, values["no-color"]));

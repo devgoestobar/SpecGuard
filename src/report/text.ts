@@ -29,18 +29,23 @@ export function renderText(r: Report, color: boolean): string {
   } else {
     const pathWidth = Math.min(36, Math.max(...r.changes.map((c) => c.path.length)));
     for (const c of r.changes) {
-      lines.push(`${paint(c.severity, LABEL[c.severity].padEnd(9))} ${c.path.padEnd(pathWidth)}  ${c.message}`);
+      const label = c.allowed ? dim("ALLOWED".padEnd(9)) : paint(c.severity, LABEL[c.severity].padEnd(9));
+      lines.push(`${label} ${c.path.padEnd(pathWidth)}  ${c.message}`);
       const detail = c.before !== undefined && c.after !== undefined ? `${c.before} -> ${c.after}` : c.before !== undefined ? `- ${c.before}` : c.after !== undefined ? `+ ${c.after}` : undefined;
       if (detail) lines.push(dim(`${" ".repeat(10)}${detail}`));
       if (c.usedBy?.length) {
         lines.push(dim(`${" ".repeat(10)}used by ${c.usedBy.join(", ")}`));
+      }
+      if (c.allowed) {
+        lines.push(dim(`${" ".repeat(10)}allowed (${c.severity}): ${c.allowed}`));
       }
     }
   }
 
   const s = r.summary;
   lines.push("");
-  lines.push(`${s.breaking} breaking, ${s.risky} risky, ${s.compatible} compatible, ${s.info} info`);
+  const allowed = r.allowed ? `, ${r.allowed} allowed` : "";
+  lines.push(`${s.breaking} breaking, ${s.risky} risky, ${s.compatible} compatible, ${s.info} info${allowed}`);
   lines.push(`result: ${paint(r.verdict, r.verdict)}`);
   return lines.join("\n") + "\n";
 }
