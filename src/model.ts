@@ -47,11 +47,29 @@ export interface EnumType {
 
 export type CustomType = StructType | UnionType | EnumType;
 
+export interface EventParam {
+  name: string;
+  type: string;
+  location: "topic" | "data";
+}
+
+export interface EventSpec {
+  name: string;
+  doc: string;
+  /** Fixed symbols published before the topic params, e.g. ["deposited"]. */
+  topics: string[];
+  params: EventParam[];
+  /** How data params are encoded: a map keyed by name, a vector, or one value. */
+  format: "map" | "vec" | "single_value";
+  refs: string[];
+}
+
 export interface ContractInterface {
   source: string;
   wasmHash: string;
   functions: Fn[];
   types: CustomType[];
+  events: EventSpec[];
   meta: Record<string, string>;
   envMeta: { protocol?: number; preRelease?: number };
 }
@@ -66,6 +84,8 @@ export interface Change {
   after?: string;
   /** Functions affected through a custom type. */
   usedBy?: string[];
+  /** Set when the change is listed in the allow list; holds the stated reason. */
+  allowed?: string;
 }
 
 export interface Report {
@@ -73,6 +93,21 @@ export interface Report {
   old: { source: string; wasmHash: string };
   new: { source: string; wasmHash: string };
   verdict: Exclude<Severity, "info">;
+  /** Counts exclude allowed changes. */
   summary: Record<Severity, number>;
+  allowed?: number;
   changes: Change[];
+}
+
+/** A contract interface saved to a file, so it can be compared without the Wasm or the network. */
+export interface Snapshot extends ContractInterface {
+  specguardSnapshot: 1;
+}
+
+export interface AllowEntry {
+  /** Exact change path as printed in a report, e.g. `fn last_action`. */
+  path: string;
+  /** Optional rule id; when set, only that rule at that path is allowed. */
+  rule?: string;
+  reason: string;
 }

@@ -56,3 +56,21 @@ test("rejects Wasm without a contract spec", () => {
   const empty = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
   assert.throws(() => interfaceFromWasm(empty, "empty.wasm"), /no contractspecv0 section/);
 });
+
+test("event changes", () => {
+  const e1 = load("events_v1");
+  assert.deepEqual(e1.events.map((e) => e.name).sort(), ["Closed", "Deposited", "Paused", "Withdrawn"]);
+  const r = compare(e1, load("events_v2"));
+  assert.equal(r.verdict, "breaking");
+  assert.deepEqual(r.changes.map((c) => `${c.severity}:${c.rule}:${c.path}`).sort(), [
+    "breaking:event-field-added:event Deposited.value",
+    "breaking:event-field-removed:event Deposited.amount",
+    "breaking:event-topics:event Closed",
+    "breaking:fn-removed:fn pause",
+    "compatible:event-added:event Claimed",
+    "compatible:fn-added:fn claim",
+    "risky:event-field-renamed:event Withdrawn.fee",
+    "risky:event-removed:event Paused",
+    "risky:fn-input-renamed:fn deposit(amount)",
+  ]);
+});

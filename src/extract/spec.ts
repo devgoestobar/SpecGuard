@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { xdr } from "@stellar/stellar-sdk";
-import type { ContractInterface, CustomType, Fn } from "../model.ts";
+import type { ContractInterface, CustomType, EventSpec, Fn } from "../model.ts";
 import { ENV_META_SECTION, META_SECTION, SPEC_SECTION, readCustomSection } from "./wasm.ts";
 import { collectRefs, renderType } from "./types.ts";
 
@@ -12,6 +12,7 @@ export function interfaceFromWasm(wasm: Uint8Array<ArrayBuffer>, source: string)
 
   const functions: Fn[] = [];
   const types: CustomType[] = [];
+  const events: EventSpec[] = [];
 
   for (const entry of xdr.decodeStream(xdr.ScSpecEntry, specBytes)) {
     const json = entry.toJSON() as Record<string, any>;
@@ -60,7 +61,20 @@ export function interfaceFromWasm(wasm: Uint8Array<ArrayBuffer>, source: string)
           refs: [],
         });
         break;
-      // Events are not part of the compared interface.
+      case "event_v0":
+        events.push({
+          name: e.name,
+          doc: e.doc,
+          topics: e.prefix_topics,
+          params: e.params.map((p: any) => ({
+            name: p.name,
+            type: renderType(p.type),
+            location: p.location === "topic_list" ? "topic" : "data",
+          })),
+          format: e.data_format,
+          refs: [...collectRefs(e.params.map((p: any) => p.type))],
+        });
+        break;
     }
   }
 
@@ -86,5 +100,5 @@ export function interfaceFromWasm(wasm: Uint8Array<ArrayBuffer>, source: string)
   }
 
   const wasmHash = createHash("sha256").update(wasm).digest("hex");
-  return { source, wasmHash, functions, types, meta, envMeta };
+  return { source, wasmHash, functions, types, events, meta, envMeta };
 }

@@ -1,6 +1,6 @@
 // Applies the rules in docs/RULES.md to two normalized interfaces.
 
-import type { Change, ContractInterface, CustomType, EnumType, Fn, Report, Severity, StructType, UnionType } from "../model.ts";
+import type { Change, ContractInterface, CustomType, EnumType, EventParam, EventSpec, Fn, Report, Severity, StructType, UnionType } from "../model.ts";
 import { SEVERITIES } from "../model.ts";
 
 const CONSTRUCTOR = "__constructor";
@@ -11,6 +11,7 @@ export function compare(oldI: ContractInterface, newI: ContractInterface): Repor
 
   compareFunctions(oldI.functions, newI.functions, changes);
   compareTypes(oldI.types, newI.types, usedBy(oldI), usage, changes);
+  compareEvents(oldI.events ?? [], newI.events ?? [], changes);
   compareMeta(oldI, newI, changes);
 
   changes.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
@@ -264,6 +265,73 @@ function compareErrors(o: EnumType, n: EnumType, out: Change[]): void {
   }
 }
 
+// ------------------------------------------------------------------ events
+
+// Topics are positional: the prefix symbols, then the topic params in order.
+// Data params are keyed by name when the format is a map, and positional for
+// a vec or a single value. A change in either breaks anyone decoding the event.
+function compareEvents(oldEvents: EventSpec[], newEvents: EventSpec[], out: Change[]): void {
+  const before = byName(oldEvents);
+  const after = byName(newEvents);
+
+  for (const [name, o] of before) {
+    const n = after.get(name);
+    const ev = `event ${name}`;
+    if (!n) {
+      out.push({ severity: "risky", rule: "event-removed", path: ev, message: "event removed; indexers stop receiving it", before: eventShape(o) });
+      continue;
+    }
+    if (o.topics.join(",") !== n.topics.join(",")) {
+      out.push({ severity: "breaking", rule: "event-topics", path: ev, message: "prefix topics changed; topic filters stop matching", before: o.topics.join(", "), after: n.topics.join(", ") });
+    }
+    if (o.format !== n.format) {
+      out.push({ severity: "breaking", rule: "event-format", path: ev, message: "data format changed", before: o.format, after: n.format });
+    }
+    const topics = (e: EventSpec) => e.params.filter((p) => p.location === "topic");
+    const data = (e: EventSpec) => e.params.filter((p) => p.location === "data");
+    compareParams(ev, "topic", topics(o), topics(n), false, out);
+    compareParams(ev, "data", data(o), data(n), o.format === "map" && n.format === "map", out);
+    if (o.doc !== n.doc) out.push({ severity: "info", rule: "event-doc", path: ev, message: "doc comment changed" });
+  }
+  for (const [name, n] of after) {
+    if (!before.has(name)) {
+      out.push({ severity: "compatible", rule: "event-added", path: `event ${name}`, message: "event added", after: eventShape(n) });
+    }
+  }
+}
+
+function compareParams(ev: string, where: "topic" | "data", o: EventParam[], n: EventParam[], byKey: boolean, out: Change[]): void {
+  const label = (p: EventParam) => (where === "topic" ? `${ev}.${p.name} (topic)` : `${ev}.${p.name}`);
+  if (byKey) {
+    const after = byName(n);
+    const before = byName(o);
+    for (const p of o) {
+      const q = after.get(p.name);
+      if (!q) out.push({ severity: "breaking", rule: "event-field-removed", path: label(p), message: "data field removed", before: p.type });
+      else if (q.type !== p.type) out.push({ severity: "breaking", rule: "event-field-type", path: label(p), message: "data field type changed", before: p.type, after: q.type });
+    }
+    for (const q of n) {
+      if (!before.has(q.name)) out.push({ severity: "breaking", rule: "event-field-added", path: label(q), message: "data field added", after: q.type });
+    }
+    return;
+  }
+  const len = Math.max(o.length, n.length);
+  for (let i = 0; i < len; i++) {
+    const p = o[i];
+    const q = n[i];
+    if (p && !q) out.push({ severity: "breaking", rule: "event-field-removed", path: label(p), message: `${where} field removed`, before: p.type });
+    else if (!p && q) out.push({ severity: "breaking", rule: "event-field-added", path: label(q), message: `${where} field added`, after: q.type });
+    else if (p && q && p.type !== q.type) out.push({ severity: "breaking", rule: "event-field-type", path: label(p), message: `${where} field type changed`, before: p.type, after: q.type });
+    else if (p && q && p.name !== q.name) out.push({ severity: "risky", rule: "event-field-renamed", path: label(p), message: `${where} field renamed`, before: p.name, after: q.name });
+  }
+}
+
+function eventShape(e: EventSpec): string {
+  const topics = [...e.topics.map((t) => `"${t}"`), ...e.params.filter((p) => p.location === "topic").map((p) => `${p.name}: ${p.type}`)];
+  const data = e.params.filter((p) => p.location === "data").map((p) => `${p.name}: ${p.type}`);
+  return `[${topics.join(", ")}] ${e.format}(${data.join(", ")})`;
+}
+
 // ---------------------------------------------------------------- metadata
 
 function compareMeta(o: ContractInterface, n: ContractInterface, out: Change[]): void {
@@ -290,7 +358,7 @@ function byName<T extends { name: string }>(items: T[]): Map<string, T> {
   return new Map(items.map((x) => [x.name, x]));
 }
 
-/** For each custom type, the functions that reach it directly or through other types. */
+/** For each custom type, the functions and events that reach it directly or through other types. */
 function usedBy(i: ContractInterface): Map<string, string[]> {
   const typeRefs = new Map(i.types.map((t) => [t.name, t.refs]));
   const result = new Map<string, Set<string>>();
@@ -306,6 +374,21 @@ function usedBy(i: ContractInterface): Map<string, string[]> {
     for (const t of seen) {
       if (!result.has(t)) result.set(t, new Set());
       result.get(t)!.add(fn.name);
+    }
+  }
+  // Event payloads count as uses too: a type an event carries is part of the interface.
+  for (const ev of i.events ?? []) {
+    const seen = new Set<string>();
+    const stack = [...ev.refs];
+    while (stack.length) {
+      const t = stack.pop()!;
+      if (seen.has(t)) continue;
+      seen.add(t);
+      stack.push(...(typeRefs.get(t) ?? []));
+    }
+    for (const t of seen) {
+      if (!result.has(t)) result.set(t, new Set());
+      result.get(t)!.add(`event ${ev.name}`);
     }
   }
   return new Map([...result].map(([k, v]) => [k, [...v].sort()]));
